@@ -1,12 +1,13 @@
-"""Platform for Control4 Covers (blinds/shades)."""
+"""Platform for Control4 Covers (blinds/shades and garage doors)."""
 from __future__ import annotations
 
 import logging
 from typing import Any
 
 from homeassistant.components.cover import (
-	CoverEntity,
-	CoverEntityFeature,
+    CoverDeviceClass,
+    CoverEntity,
+    CoverEntityFeature,
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -16,10 +17,10 @@ from pyControl4.blind import C4Blind
 
 from . import Control4Entity
 from .const import (
-	CONF_DIRECTOR,
-	CONF_DIRECTOR_ALL_ITEMS,
-	CONTROL4_ENTITY_TYPE,
-	DOMAIN,
+    CONF_DIRECTOR,
+    CONF_DIRECTOR_ALL_ITEMS,
+    CONTROL4_ENTITY_TYPE,
+    DOMAIN,
 )
 from .director_utils import director_get_entry_variables
 
@@ -27,131 +28,255 @@ _LOGGER = logging.getLogger(__name__)
 
 # Substrings commonly found in Control4 proxy identifiers for window coverings
 _COVER_PROXY_SUBSTRINGS = (
-	"shade",
-	"blind",
-	"windowcover",
-	"curtain",
-	"drap",
+    "shade",
+    "blind",
+    "windowcover",
+    "curtain",
+    "drap",
 )
+
+CONTROL4_GARAGE_DOOR_PROXY = "relaycontact_garagedoor_c4"
 
 
 async def async_setup_entry(
-	hass: HomeAssistant,
-	entry: ConfigEntry,
-	async_add_entities: AddEntitiesCallback,
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    async_add_entities: AddEntitiesCallback,
 ) -> None:
-	"""Set up Control4 covers from a config entry."""
-	entry_data = hass.data[DOMAIN][entry.entry_id]
-	all_items: list[dict[str, Any]] = entry_data[CONF_DIRECTOR_ALL_ITEMS]
+    """Set up Control4 covers from a config entry."""
+    entry_data = hass.data[DOMAIN][entry.entry_id]
+    all_items: list[dict[str, Any]] = entry_data[CONF_DIRECTOR_ALL_ITEMS]
 
-	# Build quick lookup by id for parent data
-	items_by_id = {item.get("id"): item for item in all_items if "id" in item}
+    # Build quick lookup by id for parent data
+    items_by_id = {item.get("id"): item for item in all_items if "id" in item}
 
-	def _is_cover_proxy(proxy_value: str | None) -> bool:
-		if not proxy_value or not isinstance(proxy_value, str):
-			return False
-		p = proxy_value.lower()
-		return any(s in p for s in _COVER_PROXY_SUBSTRINGS)
+    def _is_cover_proxy(proxy_value: str | None) -> bool:
+        if not proxy_value or not isinstance(proxy_value, str):
+            return False
+        p = proxy_value.lower()
+        return any(s in p for s in _COVER_PROXY_SUBSTRINGS)
 
-	# Identify cover entities via proxy type heuristics
-	cover_items: list[dict[str, Any]] = [
-		item
-		for item in all_items
-		if item.get("type") == CONTROL4_ENTITY_TYPE
-		and item.get("id")
-		and _is_cover_proxy(item.get("proxy"))
-	]
+    # Identify blind/shade cover entities via proxy type heuristics
+    cover_items: list[dict[str, Any]] = [
+        item
+        for item in all_items
+        if item.get("type") == CONTROL4_ENTITY_TYPE
+        and item.get("id")
+        and _is_cover_proxy(item.get("proxy"))
+    ]
 
-	entity_list: list[Control4Cover] = []
+    garage_items: list[dict[str, Any]] = [
+        item
+        for item in all_items
+        if item.get("type") == CONTROL4_ENTITY_TYPE
+        and item.get("id")
+        and item.get("proxy") == CONTROL4_GARAGE_DOOR_PROXY
+    ]
 
-	for item in cover_items:
-		try:
-			item_name = str(item["name"])
-			item_id = item["id"]
-			item_area = item.get("roomName")
-			item_parent_id = item["parentId"]
+    entity_list: list[CoverEntity] = []
 
-			item_manufacturer = None
-			item_device_name = None
-			item_model = None
+    for item in cover_items:
+        try:
+            item_name = str(item["name"])
+            item_id = item["id"]
+            item_area = item.get("roomName")
+            item_parent_id = item["parentId"]
 
-			parent = items_by_id.get(item_parent_id)
-			if parent:
-				item_manufacturer = parent.get("manufacturer")
-				item_device_name = parent.get("name")
-				item_model = parent.get("model")
-		except KeyError:
-			_LOGGER.exception(
-				"Unknown device properties received from Control4: %s",
-				item,
-			)
-			continue
+            item_manufacturer = None
+            item_device_name = None
+            item_model = None
 
-		item_attributes = await director_get_entry_variables(hass, entry, item_id)
+            parent = items_by_id.get(item_parent_id)
+            if parent:
+                item_manufacturer = parent.get("manufacturer")
+                item_device_name = parent.get("name")
+                item_model = parent.get("model")
+        except KeyError:
+            _LOGGER.exception(
+                "Unknown device properties received from Control4: %s",
+                item,
+            )
+            continue
 
-		entity_list.append(
-			Control4Cover(
-				entry_data,
-				entry,
-				item_name,
-				item_id,
-				item_device_name,
-				item_manufacturer,
-				item_model,
-				item_parent_id,
-				item_area,
-				item_attributes,
-			)
-		)
+        item_attributes = await director_get_entry_variables(hass, entry, item_id)
 
-	async_add_entities(entity_list, True)
+        entity_list.append(
+            Control4Cover(
+                entry_data,
+                entry,
+                item_name,
+                item_id,
+                item_device_name,
+                item_manufacturer,
+                item_model,
+                item_parent_id,
+                item_area,
+                item_attributes,
+            )
+        )
+
+    for item in garage_items:
+        try:
+            item_name = str(item["name"])
+            item_id = item["id"]
+            item_area = item.get("roomName")
+            item_parent_id = item["parentId"]
+
+            item_manufacturer = item.get("manufacturer")
+            item_device_name = item_name
+            item_model = item.get("model")
+
+            parent = items_by_id.get(item_parent_id)
+            if parent:
+                item_manufacturer = item_manufacturer or parent.get("manufacturer")
+                item_model = item_model or parent.get("model")
+        except KeyError:
+            _LOGGER.exception(
+                "Unknown garage door properties received from Control4: %s",
+                item,
+            )
+            continue
+
+        item_attributes = await director_get_entry_variables(hass, entry, item_id)
+
+        entity_list.append(
+            Control4GarageCover(
+                entry_data,
+                entry,
+                item_name,
+                item_id,
+                item_device_name,
+                item_manufacturer,
+                item_model,
+                item_parent_id,
+                item_area,
+                item_attributes,
+            )
+        )
+
+    async_add_entities(entity_list, True)
 
 
 class Control4Cover(Control4Entity, CoverEntity):  # type: ignore[misc]
-	"""Control4 cover (blinds/shades) entity."""
-	_attr_assumed_state = True
-	_attr_supported_features = (
-		CoverEntityFeature.OPEN
-		| CoverEntityFeature.CLOSE
-		| CoverEntityFeature.STOP
-	)
+    """Control4 cover (blinds/shades) entity."""
 
-	def create_api_object(self) -> C4Blind:
-		"""Create a pyControl4 device object.
-		This exists so the director token used is always the latest one,
-		without needing to re-init the entire entity.
-		"""
-		return C4Blind(self.entry_data[CONF_DIRECTOR], self._idx)
+    _attr_assumed_state = True
+    _attr_supported_features = (
+        CoverEntityFeature.OPEN
+        | CoverEntityFeature.CLOSE
+        | CoverEntityFeature.STOP
+    )
 
-	async def async_added_to_hass(self):
-		await super().async_added_to_hass()
+    def create_api_object(self) -> C4Blind:
+        """Create a pyControl4 device object.
 
-	@property
-	def current_cover_position(self) -> int | None:  # type: ignore[override]
-		"""Unknown in stateless mode to keep both buttons enabled."""
-		return None
+        This exists so the director token used is always the latest one,
+        without needing to re-init the entire entity.
+        """
+        return C4Blind(self.entry_data[CONF_DIRECTOR], self._idx)
 
-	@property
-	def is_closed(self) -> bool | None:  # type: ignore[override]
-		"""Unknown in stateless mode to keep both buttons enabled."""
-		return None
+    async def async_added_to_hass(self):
+        await super().async_added_to_hass()
 
-	async def async_open_cover(self, **kwargs: Any) -> None:
-		"""Open the cover."""
-		c4_blind = self.create_api_object()
-		await c4_blind.open()
+    @property
+    def current_cover_position(self) -> int | None:  # type: ignore[override]
+        """Unknown in stateless mode to keep both buttons enabled."""
+        return None
 
-	async def async_close_cover(self, **kwargs: Any) -> None:
-		"""Close the cover."""
-		c4_blind = self.create_api_object()
-		await c4_blind.close()
+    @property
+    def is_closed(self) -> bool | None:  # type: ignore[override]
+        """Unknown in stateless mode to keep both buttons enabled."""
+        return None
 
-	async def async_set_cover_position(self, **kwargs: Any) -> None:
-		"""No-op in stateless mode (no position slider)."""
-		return
+    async def async_open_cover(self, **kwargs: Any) -> None:
+        """Open the cover."""
+        c4_blind = self.create_api_object()
+        await c4_blind.open()
 
-	async def async_stop_cover(self, **kwargs: Any) -> None:
-		"""Stop the cover."""
-		c4_blind = self.create_api_object()
-		await c4_blind.stop()
+    async def async_close_cover(self, **kwargs: Any) -> None:
+        """Close the cover."""
+        c4_blind = self.create_api_object()
+        await c4_blind.close()
 
+    async def async_set_cover_position(self, **kwargs: Any) -> None:
+        """No-op in stateless mode (no position slider)."""
+        return
+
+    async def async_stop_cover(self, **kwargs: Any) -> None:
+        """Stop the cover."""
+        c4_blind = self.create_api_object()
+        await c4_blind.stop()
+
+
+class Control4GarageCover(Control4Entity, CoverEntity):  # type: ignore[misc]
+    """Control4 garage door (relaycontact_garagedoor_c4) cover entity."""
+
+    _attr_device_class = CoverDeviceClass.GARAGE
+    _attr_supported_features = CoverEntityFeature.OPEN | CoverEntityFeature.CLOSE
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        """Initialize garage cover and normalize RelayState into ContactState."""
+        super().__init__(*args, **kwargs)
+        self._attr_available = True
+        if "ContactState" in self._extra_state_attributes:
+            self._extra_state_attributes["ContactState"] = bool(
+                self._extra_state_attributes["ContactState"]
+            )
+        elif "RelayState" in self._extra_state_attributes:
+            # Control4: True/1 = closed for garage relay contact drivers
+            self._extra_state_attributes["ContactState"] = bool(
+                self._extra_state_attributes["RelayState"]
+            )
+
+    async def _send_command(self, command: str) -> None:
+        """Send OPEN/CLOSE/TOGGLE to the Control4 director item."""
+        director = self.entry_data[CONF_DIRECTOR]
+        await director.send_post_request(
+            f"/api/v1/items/{self._idx}/commands",
+            command,
+            {},
+        )
+
+    async def _update_callback(self, device, message):
+        """Update closed state from websocket relay_state messages."""
+        if message is False:
+            self._attr_available = False
+        elif message["evtName"] == "OnDataToUI":
+            self._attr_available = True
+            data = message["data"]
+            if "relay_state" in data:
+                relay_state = data["relay_state"]
+                current = relay_state.pop("current_state", None)
+                if current is not None:
+                    self._extra_state_attributes["ContactState"] = bool(
+                        current == "CLOSED"
+                    )
+                if "is_verified" in relay_state:
+                    self._extra_state_attributes["StateVerified"] = relay_state.pop(
+                        "is_verified"
+                    )
+                self._extra_state_attributes["LastActionTime"] = message.get("time")
+                await self._data_to_extra_state_attributes(relay_state)
+            else:
+                await self._data_to_extra_state_attributes(data)
+        self.async_write_ha_state()
+
+    @property
+    def is_closed(self) -> bool | None:  # type: ignore[override]
+        """Return True when the garage door is closed.
+
+        Matches binary_sensor.garage_door_* mapping: ContactState True = closed.
+        """
+        if "ContactState" in self._extra_state_attributes:
+            return bool(self._extra_state_attributes["ContactState"])
+        if "RelayState" in self._extra_state_attributes:
+            return bool(self._extra_state_attributes["RelayState"])
+        return None
+
+    async def async_open_cover(self, **kwargs: Any) -> None:
+        """Open the garage door."""
+        await self._send_command("OPEN")
+
+    async def async_close_cover(self, **kwargs: Any) -> None:
+        """Close the garage door."""
+        await self._send_command("CLOSE")
