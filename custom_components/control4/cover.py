@@ -270,18 +270,21 @@ class Control4GarageCover(Control4Entity, CoverEntity):  # type: ignore[misc]
             self._attr_available = True
             data = message["data"]
             if "relay_state" in data:
+                # Use .get — binary_sensor may also handle this item and .pop() the dict.
                 relay_state = data["relay_state"]
-                current = relay_state.pop("current_state", None)
+                current = relay_state.get("current_state")
                 if current is not None:
                     self._extra_state_attributes["ContactState"] = bool(
                         current == "CLOSED"
                     )
-                if "is_verified" in relay_state:
-                    self._extra_state_attributes["StateVerified"] = relay_state.pop(
-                        "is_verified"
+                    self._extra_state_attributes["RelayState"] = int(
+                        current == "CLOSED"
                     )
-                self._extra_state_attributes["LastActionTime"] = message.get("time")
-                await self._data_to_extra_state_attributes(relay_state)
+                verified = relay_state.get("is_verified")
+                if verified is not None:
+                    self._extra_state_attributes["StateVerified"] = verified
+                if "time" in message:
+                    self._extra_state_attributes["LastActionTime"] = message["time"]
             else:
                 await self._data_to_extra_state_attributes(data)
         self.async_write_ha_state()
