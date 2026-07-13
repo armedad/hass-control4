@@ -122,14 +122,10 @@ async def async_setup_entry(
             item_area = item.get("roomName")
             item_parent_id = item["parentId"]
 
-            item_manufacturer = item.get("manufacturer")
+            # Each garage door is its own HA device (parent is a room, shared by all doors).
+            item_manufacturer = item.get("manufacturer") or "Generic"
             item_device_name = item_name
-            item_model = item.get("model")
-
-            parent = items_by_id.get(item_parent_id)
-            if parent:
-                item_manufacturer = item_manufacturer or parent.get("manufacturer")
-                item_model = item_model or parent.get("model")
+            item_model = item.get("model") or "Garage Door (Sensor)"
         except KeyError:
             _LOGGER.exception(
                 "Unknown garage door properties received from Control4: %s",
@@ -148,9 +144,10 @@ async def async_setup_entry(
                 item_device_name,
                 item_manufacturer,
                 item_model,
-                item_parent_id,
+                item_id,
                 item_area,
                 item_attributes,
+                item_parent_id,
             )
         )
 
@@ -214,10 +211,38 @@ class Control4GarageCover(Control4Entity, CoverEntity):  # type: ignore[misc]
     _attr_device_class = CoverDeviceClass.GARAGE
     _attr_supported_features = CoverEntityFeature.OPEN | CoverEntityFeature.CLOSE
 
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
+    def __init__(
+        self,
+        entry_data: dict,
+        entry: ConfigEntry,
+        name: str,
+        idx: int,
+        device_name: str | None,
+        device_manufacturer: str | None,
+        device_model: str | None,
+        device_id: int,
+        device_area: str | None,
+        device_attributes: dict,
+        room_parent_id: int | None = None,
+    ) -> None:
         """Initialize garage cover and normalize RelayState into ContactState."""
-        super().__init__(*args, **kwargs)
+        super().__init__(
+            entry_data,
+            entry,
+            name,
+            idx,
+            device_name,
+            device_manufacturer,
+            device_model,
+            device_id,
+            device_area,
+            device_attributes,
+        )
+        self._room_parent_id = room_parent_id
         self._attr_available = True
+        # Keep room id visible even though device_id is the door item itself.
+        if room_parent_id is not None:
+            self._extra_state_attributes["parent item id"] = room_parent_id
         if "ContactState" in self._extra_state_attributes:
             self._extra_state_attributes["ContactState"] = bool(
                 self._extra_state_attributes["ContactState"]
