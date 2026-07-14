@@ -28,6 +28,11 @@ from .const import (
     CONF_ALARM_NIGHT_MODE,
     CONF_ALARM_VACATION_MODE,
     CONF_CONTROLLER_UNIQUE_ID,
+    CONF_POOL_AUX_NAME_KEYS,
+    CONF_POOL_LIGHT_AUX_ID,
+    CONF_SPA_BLOWER_AUX_ID,
+    CONF_SPA_LIGHT_AUX_ID,
+    LEGACY_POOL_AUX_OPTION_KEYS,
     DEFAULT_ALARM_AWAY_MODE,
     DEFAULT_ALARM_CUSTOM_BYPASS_MODE,
     DEFAULT_ALARM_HOME_MODE,
@@ -205,9 +210,39 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
         """Handle options flow."""
         if user_input is not None:
             _LOGGER.debug(user_input)
-            return self.async_create_entry(title="", data=user_input)
+            cleaned = dict(user_input)
+            # Drop blank aux name slots; circuit ID is implied by field index (1–5)
+            for key in CONF_POOL_AUX_NAME_KEYS:
+                name = cleaned.get(key)
+                if name is None or (isinstance(name, str) and not name.strip()):
+                    cleaned.pop(key, None)
+                elif isinstance(name, str):
+                    cleaned[key] = name.strip()
+            # Drop legacy role-based aux keys if still present
+            for key in LEGACY_POOL_AUX_OPTION_KEYS:
+                cleaned.pop(key, None)
+            return self.async_create_entry(title="", data=cleaned)
 
         self.entry_data = self.hass.data[DOMAIN][self._config_entry.entry_id]
+        opts = dict(self._config_entry.options)
+
+        # One-time UI defaults: map legacy role IDs into aux slot names
+        if not any(opts.get(k) for k in CONF_POOL_AUX_NAME_KEYS):
+            legacy_names = {
+                CONF_POOL_LIGHT_AUX_ID: "Pool Light",
+                CONF_SPA_LIGHT_AUX_ID: "Spa Light",
+                CONF_SPA_BLOWER_AUX_ID: "Air Blower",
+            }
+            for legacy_key, label in legacy_names.items():
+                raw = opts.get(legacy_key)
+                if raw in (None, ""):
+                    continue
+                try:
+                    aux_id = int(raw)
+                except (TypeError, ValueError):
+                    continue
+                if 1 <= aux_id <= len(CONF_POOL_AUX_NAME_KEYS):
+                    opts.setdefault(f"pool_aux_{aux_id}_name", label)
 
         choices = arm_state_choices(self.entry_data)
         has_security = any(
@@ -239,59 +274,69 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
         )
 
         def _default_mode(option_key: str, default_not_set: str) -> str:
-            return self._config_entry.options.get(
+            return opts.get(
                 option_key, auto_defaults.get(option_key, default_not_set)
             )
 
+        def _aux_name_field(option_key: str) -> dict:
+            current = opts.get(option_key)
+            if current:
+                return {vol.Optional(option_key, default=str(current)): str}
+            return {vol.Optional(option_key): str}
+
+        pool_aux_fields = {
+            k: schema
+            for key in CONF_POOL_AUX_NAME_KEYS
+            for k, schema in _aux_name_field(key).items()
+        }
+
         if has_security:
-            data_schema = vol.Schema(
-                {
-                    vol.Optional(
-                        CONF_SCAN_INTERVAL,
-                        default=self._config_entry.options.get(
-                            CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL
-                        ),
-                    ): vol.All(cv.positive_int, vol.Clamp(min=MIN_SCAN_INTERVAL)),
-                    vol.Optional(
-                        CONF_ALARM_AWAY_MODE,
-                        default=_default_mode(CONF_ALARM_AWAY_MODE, DEFAULT_ALARM_AWAY_MODE),
-                    ): vol.In(choices),
-                    vol.Optional(
-                        CONF_ALARM_HOME_MODE,
-                        default=_default_mode(CONF_ALARM_HOME_MODE, DEFAULT_ALARM_HOME_MODE),
-                    ): vol.In(choices),
-                    vol.Optional(
-                        CONF_ALARM_NIGHT_MODE,
-                        default=_default_mode(CONF_ALARM_NIGHT_MODE, DEFAULT_ALARM_NIGHT_MODE),
-                    ): vol.In(choices),
-                    vol.Optional(
-                        CONF_ALARM_CUSTOM_BYPASS_MODE,
-                        default=_default_mode(
-                            CONF_ALARM_CUSTOM_BYPASS_MODE, DEFAULT_ALARM_CUSTOM_BYPASS_MODE
-                        ),
-                    ): vol.In(choices),
-                    vol.Optional(
-                        CONF_ALARM_VACATION_MODE,
-                        default=_default_mode(
-                            CONF_ALARM_VACATION_MODE, DEFAULT_ALARM_VACATION_MODE
-                        ),
-                    ): vol.In(choices),
-                },
-                required=False,
-            )
+            schema_dict = {
+                vol.Optional(
+                    CONF_SCAN_INTERVAL,
+                    default=opts.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL),
+                ): vol.All(cv.positive_int, vol.Clamp(min=MIN_SCAN_INTERVAL)),
+                vol.Optional(
+                    CONF_ALARM_AWAY_MODE,
+                    default=_default_mode(CONF_ALARM_AWAY_MODE, DEFAULT_ALARM_AWAY_MODE),
+                ): vol.In(choices),
+                vol.Optional(
+                    CONF_ALARM_HOME_MODE,
+                    default=_default_mode(CONF_ALARM_HOME_MODE, DEFAULT_ALARM_HOME_MODE),
+                ): vol.In(choices),
+                vol.Optional(
+                    CONF_ALARM_NIGHT_MODE,
+                    default=_default_mode(CONF_ALARM_NIGHT_MODE, DEFAULT_ALARM_NIGHT_MODE),
+                ): vol.In(choices),
+                vol.Optional(
+                    CONF_ALARM_CUSTOM_BYPASS_MODE,
+                    default=_default_mode(
+                        CONF_ALARM_CUSTOM_BYPASS_MODE, DEFAULT_ALARM_CUSTOM_BYPASS_MODE
+                    ),
+                ): vol.In(choices),
+                vol.Optional(
+                    CONF_ALARM_VACATION_MODE,
+                    default=_default_mode(
+                        CONF_ALARM_VACATION_MODE, DEFAULT_ALARM_VACATION_MODE
+                    ),
+                ): vol.In(choices),
+                **pool_aux_fields,
+            }
         else:
-            data_schema = vol.Schema(
-                {
-                    vol.Optional(
-                        CONF_SCAN_INTERVAL,
-                        default=self._config_entry.options.get(
-                            CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL
-                        ),
-                    ): vol.All(cv.positive_int, vol.Clamp(min=MIN_SCAN_INTERVAL)),
-                },
-                required=False,
-            )
-        return self.async_show_form(step_id="init", data_schema=data_schema)
+            schema_dict = {
+                vol.Optional(
+                    CONF_SCAN_INTERVAL,
+                    default=opts.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL),
+                ): vol.All(cv.positive_int, vol.Clamp(min=MIN_SCAN_INTERVAL)),
+                **pool_aux_fields,
+            }
+
+        data_schema = vol.Schema(schema_dict, required=False)
+        return self.async_show_form(
+            step_id="init",
+            data_schema=data_schema,
+            description_placeholders={},
+        )
 
 
 class CannotConnect(exceptions.HomeAssistantError):
