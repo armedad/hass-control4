@@ -1,6 +1,7 @@
 """Platform for Control4 Covers (blinds/shades and garage doors)."""
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Any
 
@@ -10,7 +11,8 @@ from homeassistant.components.cover import (
     CoverEntityFeature,
 )
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.const import EVENT_STATE_CHANGED
+from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from pyControl4.blind import C4Blind
@@ -239,22 +241,109 @@ class Control4GarageCover(Control4Entity, CoverEntity):  # type: ignore[misc]
             device_attributes,
         )
         self._room_parent_id = room_parent_id
+        self._binary_entity_id: str | None = None
         self._attr_available = True
         # Keep room id visible even though device_id is the door item itself.
         if room_parent_id is not None:
             self._extra_state_attributes["parent item id"] = room_parent_id
-        if "ContactState" in self._extra_state_attributes:
-            self._extra_state_attributes["ContactState"] = bool(
-                self._extra_state_attributes["ContactState"]
-            )
-        elif "RelayState" in self._extra_state_attributes:
-            # Control4: True/1 = closed for garage relay contact drivers
-            self._extra_state_attributes["ContactState"] = bool(
-                self._extra_state_attributes["RelayState"]
-            )
+        # Same polarity as binary_sensor.garage_door_*: RelayState 1/True = closed.
+        if "RelayState" in self._extra_state_attributes:
+            self._apply_closed(bool(int(self._extra_state_attributes["RelayState"])))
+        elif "ContactState" in self._extra_state_attributes:
+            self._apply_closed(bool(self._extra_state_attributes["ContactState"]))
+
+    async def async_added_to_hass(self) -> None:
+        """Register director callbacks and follow matching binary_sensor state."""
+        await super().async_added_to_hass()
+
+        @callback
+        def _on_state_changed(event: Event) -> None:
+            entity_id = event.data.get("entity_id")
+            if not entity_id or not str(entity_id).startswith("binary_sensor."):
+                return
+            new_state = event.data.get("new_state")
+            if new_state is None:
+                return
+            raw = new_state.attributes.get("item id")
+            try:
+                if raw is None or int(raw) != int(self._idx):
+                    return
+            except (TypeError, ValueError):
+                return
+            self._binary_entity_id = str(entity_id)
+            self._extra_state_attributes["linked_binary"] = self._binary_entity_id
+            if self._sync_closed_from_binary(new_state):
+                self.async_write_ha_state()
+
+        self.async_on_remove(
+            self.hass.bus.async_listen(EVENT_STATE_CHANGED, _on_state_changed)
+        )
+        # Initial sync if binary already exists.
+        self.hass.async_create_task(self._sync_from_existing_binary())
+
+    async def _sync_from_existing_binary(self) -> None:
+        """Find and mirror the matching binary_sensor after platforms settle."""
+        for _ in range(60):
+            entity_id = self._resolve_binary_entity_id()
+            if entity_id:
+                self._binary_entity_id = entity_id
+                self._extra_state_attributes["linked_binary"] = entity_id
+                self._sync_closed_from_binary(self.hass.states.get(entity_id))
+                self.async_write_ha_state()
+                _LOGGER.info(
+                    "Garage cover %s linked to %s for open/closed state",
+                    self.entity_id,
+                    entity_id,
+                )
+                return
+            await asyncio.sleep(0.5)
+        _LOGGER.warning(
+            "No binary_sensor found for Control4 garage item %s",
+            self._idx,
+        )
+
+    def _resolve_binary_entity_id(self) -> str | None:
+        """Find binary_sensor sharing this Control4 item id (or name pattern)."""
+        # cover.garage_garage_door_1 → binary_sensor.garage_door_1
+        if self.entity_id and self.entity_id.startswith("cover.garage_"):
+            guessed = f"binary_sensor.{self.entity_id.removeprefix('cover.garage_')}"
+            if self.hass.states.get(guessed) is not None:
+                return guessed
+
+        for state in self.hass.states.async_all("binary_sensor"):
+            raw = state.attributes.get("item id")
+            try:
+                if raw is not None and int(raw) == int(self._idx):
+                    return state.entity_id
+            except (TypeError, ValueError):
+                continue
+        return None
+
+    def _apply_closed(self, closed: bool) -> None:
+        """Set CoverEntity closed flag and matching attributes."""
+        self._attr_is_closed = closed
+        self._extra_state_attributes["ContactState"] = closed
+        self._extra_state_attributes["RelayState"] = int(closed)
+
+    def _sync_closed_from_binary(self, bin_state) -> bool:
+        """Apply open/closed from a binary_sensor state. Returns True if applied."""
+        if bin_state is None or bin_state.state in ("unavailable", "unknown"):
+            return False
+        if "ContactState" in bin_state.attributes:
+            self._apply_closed(bool(bin_state.attributes["ContactState"]))
+            return True
+        if bin_state.state in ("on", "off"):
+            # garage_door binary: on = open, off = closed
+            self._apply_closed(bin_state.state == "off")
+            return True
+        return False
 
     async def _send_command(self, command: str) -> None:
-        """Send OPEN/CLOSE/TOGGLE to the Control4 director item."""
+        """Send OPEN/CLOSE to the Control4 director item.
+
+        Do not poll director RelayState afterward — mid-travel reads are often
+        stale and overwrite correct websocket ContactState updates.
+        """
         director = self.entry_data[CONF_DIRECTOR]
         await director.send_post_request(
             f"/api/v1/items/{self._idx}/commands",
@@ -263,42 +352,34 @@ class Control4GarageCover(Control4Entity, CoverEntity):  # type: ignore[misc]
         )
 
     async def _update_callback(self, device, message):
-        """Update closed state from websocket relay_state messages."""
+        """Update availability/attrs; closed state comes from linked binary."""
         if message is False:
             self._attr_available = False
         elif message["evtName"] == "OnDataToUI":
             self._attr_available = True
-            data = message["data"]
-            if "relay_state" in data:
-                # Use .get — binary_sensor may also handle this item and .pop() the dict.
-                relay_state = data["relay_state"]
-                current = relay_state.get("current_state")
-                if current is not None:
-                    self._extra_state_attributes["ContactState"] = bool(
-                        current == "CLOSED"
-                    )
-                    self._extra_state_attributes["RelayState"] = int(
-                        current == "CLOSED"
-                    )
+            data = message.get("data") or {}
+            if "relay_state" in data and isinstance(data["relay_state"], dict):
+                relay_state = dict(data["relay_state"])
                 verified = relay_state.get("is_verified")
                 if verified is not None:
                     self._extra_state_attributes["StateVerified"] = verified
                 if "time" in message:
                     self._extra_state_attributes["LastActionTime"] = message["time"]
-            else:
-                await self._data_to_extra_state_attributes(data)
+            entity_id = self._binary_entity_id or self._resolve_binary_entity_id()
+            if entity_id:
+                self._binary_entity_id = entity_id
+                self._sync_closed_from_binary(self.hass.states.get(entity_id))
         self.async_write_ha_state()
 
     @property
     def is_closed(self) -> bool | None:  # type: ignore[override]
-        """Return True when the garage door is closed.
-
-        Matches binary_sensor.garage_door_* mapping: ContactState True = closed.
-        """
+        """Return True when the garage door is closed."""
+        if self._attr_is_closed is not None:
+            return self._attr_is_closed
         if "ContactState" in self._extra_state_attributes:
             return bool(self._extra_state_attributes["ContactState"])
         if "RelayState" in self._extra_state_attributes:
-            return bool(self._extra_state_attributes["RelayState"])
+            return bool(int(self._extra_state_attributes["RelayState"]))
         return None
 
     async def async_open_cover(self, **kwargs: Any) -> None:
