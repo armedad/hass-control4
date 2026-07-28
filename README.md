@@ -16,6 +16,15 @@ Then, you can use the link below to install the integration through HACS:
 
 Once installed, follow the same setup instructions as the default integration: https://www.home-assistant.io/integrations/control4
 
+### Climate presets (thermostats)
+
+Control4 schedule activities (`SET_PRESET`, e.g. home / away / night) and permanent hold are exposed together as Home Assistant `climate` preset modes:
+
+- Schedule presets: `night`, `evening`, `day`, `home`, `away`, `off` (plus any live `PRESET` value)
+- Choosing a schedule preset clears hold, then applies that activity
+- Choosing `hold` enables permanent hold on the current setpoints
+- Legacy hold values `Permanent` / `Off` still work (`Permanent` → hold, `Off` → clear hold only)
+
 ### Alarm control panel
 
 Arm types are discovered from Control4 (`arm_types` / `arm_states` capabilities and `C4SecurityPanel.get_arm_types()`). On first load, Stay/Away (and other common modes) are auto-mapped to Home Assistant arm home/away when options are still `(not set)`.
