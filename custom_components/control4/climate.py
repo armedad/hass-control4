@@ -347,6 +347,8 @@ class Control4Climate(Control4Entity, ClimateEntity):  # type: ignore[misc]
         default comfort list plus any PRESET values observed at runtime.
         Permanent hold is exposed as a single synthetic preset ``hold``.
         """
+        modes: list[str] = []
+        seen: set[str] = set()
         hold_labels = {
             CONTROL4_HOLD_PERMANENT.casefold(),
             PRESET_HOLD,
