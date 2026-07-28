@@ -12,6 +12,14 @@ Then, you can use the link below to install the integration through HACS:
 
 Once installed, follow the same setup instructions as the default integration: https://www.home-assistant.io/integrations/control4
 
+### Climate presets (thermostats)
+
+Control4 schedule activities (`SET_PRESET`, e.g. home / away / night) and permanent hold are exposed together as Home Assistant `climate` preset modes:
+
+- Choosing a schedule preset clears hold, then applies that activity
+- Choosing `hold` enables permanent hold on the current setpoints
+- Legacy values `Permanent` / `Off` still work (`Permanent` → hold, `Off` → clear hold only)
+
 ### Additional configuration required for alarm control panel
 
 If you are using an alarm control panel, you must go to Home Assistant -> Configuration -> Devices and Services -> Integrations and click "Configure" on the Control4 entry.
