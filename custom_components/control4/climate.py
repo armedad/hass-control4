@@ -85,13 +85,12 @@ CONTROL4_HOLD_PERMANENT = "Permanent"
 # Seed list when the director does not expose PRESETS_LIST. Current PRESET and
 # any values seen at runtime are always included as well.
 DEFAULT_SCHEDULE_PRESETS = (
+    "night",
+    "evening",
+    "day",
     "home",
     "away",
-    "sleep",
-    "wake",
-    "night",
-    "vacation",
-    "low power",
+    "off",
 )
 
 # Attribute name constants

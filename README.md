@@ -16,9 +16,10 @@ Once installed, follow the same setup instructions as the default integration: h
 
 Control4 schedule activities (`SET_PRESET`, e.g. home / away / night) and permanent hold are exposed together as Home Assistant `climate` preset modes:
 
+- Schedule presets: `night`, `evening`, `day`, `home`, `away`, `off` (plus any live `PRESET` value)
 - Choosing a schedule preset clears hold, then applies that activity
 - Choosing `hold` enables permanent hold on the current setpoints
-- Legacy values `Permanent` / `Off` still work (`Permanent` → hold, `Off` → clear hold only)
+- Legacy hold values `Permanent` / `Off` still work (`Permanent` → hold, `Off` → clear hold only)
 
 ### Additional configuration required for alarm control panel
 
