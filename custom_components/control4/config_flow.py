@@ -27,6 +27,7 @@ from .const import (
     CONF_ALARM_HOME_MODE,
     CONF_ALARM_NIGHT_MODE,
     CONF_ALARM_VACATION_MODE,
+    CONF_CLIMATE_SCHEDULE_PRESETS,
     CONF_CONTROLLER_UNIQUE_ID,
     CONF_POOL_AUX_NAME_KEYS,
     CONF_POOL_LIGHT_AUX_ID,
@@ -41,6 +42,8 @@ from .const import (
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
     MIN_SCAN_INTERVAL,
+    default_climate_schedule_presets_csv,
+    parse_climate_schedule_presets,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -211,6 +214,13 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
         if user_input is not None:
             _LOGGER.debug(user_input)
             cleaned = dict(user_input)
+            # Normalize schedule presets CSV; blank → built-in default list
+            raw_presets = cleaned.get(CONF_CLIMATE_SCHEDULE_PRESETS)
+            cleaned[CONF_CLIMATE_SCHEDULE_PRESETS] = ", ".join(
+                parse_climate_schedule_presets(
+                    raw_presets if isinstance(raw_presets, str) else None
+                )
+            )
             # Drop blank aux name slots; circuit ID is implied by field index (1–5)
             for key in CONF_POOL_AUX_NAME_KEYS:
                 name = cleaned.get(key)
@@ -290,46 +300,61 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
             for k, schema in _aux_name_field(key).items()
         }
 
+        climate_presets_default = opts.get(
+            CONF_CLIMATE_SCHEDULE_PRESETS, default_climate_schedule_presets_csv()
+        )
+        if not isinstance(climate_presets_default, str) or not climate_presets_default.strip():
+            climate_presets_default = default_climate_schedule_presets_csv()
+
+        schema_dict: dict = {
+            vol.Optional(
+                CONF_SCAN_INTERVAL,
+                default=opts.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL),
+            ): vol.All(cv.positive_int, vol.Clamp(min=MIN_SCAN_INTERVAL)),
+        }
         if has_security:
-            schema_dict = {
-                vol.Optional(
-                    CONF_SCAN_INTERVAL,
-                    default=opts.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL),
-                ): vol.All(cv.positive_int, vol.Clamp(min=MIN_SCAN_INTERVAL)),
-                vol.Optional(
-                    CONF_ALARM_AWAY_MODE,
-                    default=_default_mode(CONF_ALARM_AWAY_MODE, DEFAULT_ALARM_AWAY_MODE),
-                ): vol.In(choices),
-                vol.Optional(
-                    CONF_ALARM_HOME_MODE,
-                    default=_default_mode(CONF_ALARM_HOME_MODE, DEFAULT_ALARM_HOME_MODE),
-                ): vol.In(choices),
-                vol.Optional(
-                    CONF_ALARM_NIGHT_MODE,
-                    default=_default_mode(CONF_ALARM_NIGHT_MODE, DEFAULT_ALARM_NIGHT_MODE),
-                ): vol.In(choices),
-                vol.Optional(
-                    CONF_ALARM_CUSTOM_BYPASS_MODE,
-                    default=_default_mode(
-                        CONF_ALARM_CUSTOM_BYPASS_MODE, DEFAULT_ALARM_CUSTOM_BYPASS_MODE
-                    ),
-                ): vol.In(choices),
-                vol.Optional(
-                    CONF_ALARM_VACATION_MODE,
-                    default=_default_mode(
-                        CONF_ALARM_VACATION_MODE, DEFAULT_ALARM_VACATION_MODE
-                    ),
-                ): vol.In(choices),
-                **pool_aux_fields,
-            }
-        else:
-            schema_dict = {
-                vol.Optional(
-                    CONF_SCAN_INTERVAL,
-                    default=opts.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL),
-                ): vol.All(cv.positive_int, vol.Clamp(min=MIN_SCAN_INTERVAL)),
-                **pool_aux_fields,
-            }
+            schema_dict.update(
+                {
+                    vol.Optional(
+                        CONF_ALARM_AWAY_MODE,
+                        default=_default_mode(
+                            CONF_ALARM_AWAY_MODE, DEFAULT_ALARM_AWAY_MODE
+                        ),
+                    ): vol.In(choices),
+                    vol.Optional(
+                        CONF_ALARM_HOME_MODE,
+                        default=_default_mode(
+                            CONF_ALARM_HOME_MODE, DEFAULT_ALARM_HOME_MODE
+                        ),
+                    ): vol.In(choices),
+                    vol.Optional(
+                        CONF_ALARM_NIGHT_MODE,
+                        default=_default_mode(
+                            CONF_ALARM_NIGHT_MODE, DEFAULT_ALARM_NIGHT_MODE
+                        ),
+                    ): vol.In(choices),
+                    vol.Optional(
+                        CONF_ALARM_CUSTOM_BYPASS_MODE,
+                        default=_default_mode(
+                            CONF_ALARM_CUSTOM_BYPASS_MODE,
+                            DEFAULT_ALARM_CUSTOM_BYPASS_MODE,
+                        ),
+                    ): vol.In(choices),
+                    vol.Optional(
+                        CONF_ALARM_VACATION_MODE,
+                        default=_default_mode(
+                            CONF_ALARM_VACATION_MODE, DEFAULT_ALARM_VACATION_MODE
+                        ),
+                    ): vol.In(choices),
+                }
+            )
+        schema_dict[
+            vol.Optional(
+                CONF_CLIMATE_SCHEDULE_PRESETS,
+                default=climate_presets_default,
+            )
+        ] = str
+        schema_dict.update(pool_aux_fields)
 
         data_schema = vol.Schema(schema_dict, required=False)
         return self.async_show_form(

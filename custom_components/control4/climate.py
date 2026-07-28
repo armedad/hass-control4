@@ -29,7 +29,13 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from pyControl4.climate import C4Climate
 
 from . import Control4Entity, get_items_of_category
-from .const import CONF_DIRECTOR, CONTROL4_ENTITY_TYPE, DOMAIN
+from .const import (
+    CONF_CLIMATE_SCHEDULE_PRESETS,
+    CONF_DIRECTOR,
+    CONTROL4_ENTITY_TYPE,
+    DOMAIN,
+    parse_climate_schedule_presets,
+)
 from .director_utils import director_get_entry_variables
 from .pool import async_setup_pool_climates
 
@@ -79,20 +85,9 @@ FAN_MODES = {
 # Combined HA climate.preset_mode values.
 # Control4 has orthogonal schedule presets (SET_PRESET) and hold (SET_MODE_HOLD);
 # HA only exposes one preset_mode, so they are merged here.
-PRESET_HOLD = "hold"
+PRESET_HOLD = "Hold"
 CONTROL4_HOLD_OFF = "Off"
 CONTROL4_HOLD_PERMANENT = "Permanent"
-
-# Seed list when the director does not expose PRESETS_LIST. Current PRESET and
-# any values seen at runtime are always included as well.
-DEFAULT_SCHEDULE_PRESETS = (
-    "night",
-    "evening",
-    "day",
-    "home",
-    "away",
-    "off",
-)
 
 # Attribute name constants
 ATTR_HUMIDITY = "HUMIDITY"
@@ -339,19 +334,25 @@ class Control4Climate(Control4Entity, ClimateEntity):  # type: ignore[misc]
             for mode in hold_modes
         )
 
+    def _configured_schedule_presets(self) -> list[str]:
+        """Schedule presets from integration options (or built-in defaults)."""
+        return parse_climate_schedule_presets(
+            self.entry.options.get(CONF_CLIMATE_SCHEDULE_PRESETS)
+        )
+
     @property
     def preset_modes(self) -> list[str] | None:  # type: ignore[override]
         """Return combined schedule presets plus hold.
 
-        Schedule presets come from PRESETS_LIST when present, otherwise a
-        default comfort list plus any PRESET values observed at runtime.
-        Permanent hold is exposed as a single synthetic preset ``hold``.
+        Schedule presets come from the Configure option (comma-delimited),
+        falling back to built-in defaults, plus any PRESETS_LIST / live PRESET
+        values. Permanent hold is exposed as a single synthetic preset ``Hold``.
         """
         modes: list[str] = []
         seen: set[str] = set()
         hold_labels = {
             CONTROL4_HOLD_PERMANENT.casefold(),
-            PRESET_HOLD,
+            PRESET_HOLD.casefold(),
         }
 
         def _add(name: str) -> None:
@@ -361,14 +362,13 @@ class Control4Climate(Control4Entity, ClimateEntity):  # type: ignore[misc]
             seen.add(key)
             modes.append(name)
 
+        for name in self._configured_schedule_presets():
+            _add(name)
+
         for name in self._split_csv(
             self._extra_state_attributes.get(ATTR_PRESETS_LIST)
         ):
             _add(name)
-
-        if not modes:
-            for name in DEFAULT_SCHEDULE_PRESETS:
-                _add(name)
 
         current = self._schedule_preset()
         if current:
@@ -565,7 +565,7 @@ class Control4Climate(Control4Entity, ClimateEntity):  # type: ignore[misc]
         """Set schedule preset or permanent hold.
 
         Selecting a schedule preset clears hold (``Off``) then applies
-        ``SET_PRESET``. Selecting ``hold`` (or legacy ``Permanent``) enables
+        ``SET_PRESET``. Selecting ``Hold`` (or legacy ``Permanent``) enables
         permanent hold on the current setpoints. Legacy ``Off`` only clears
         hold so the thermostat follows its schedule again.
         """
@@ -573,7 +573,7 @@ class Control4Climate(Control4Entity, ClimateEntity):  # type: ignore[misc]
         requested = str(preset_mode).strip()
         requested_key = requested.casefold()
 
-        if requested_key in {PRESET_HOLD, CONTROL4_HOLD_PERMANENT.casefold()}:
+        if requested_key in {PRESET_HOLD.casefold(), CONTROL4_HOLD_PERMANENT.casefold()}:
             await c4_climate.set_hold_mode(CONTROL4_HOLD_PERMANENT)
             return
 

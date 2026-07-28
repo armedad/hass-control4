@@ -18,11 +18,12 @@ Once installed, follow the same setup instructions as the default integration: h
 
 ### Climate presets (thermostats)
 
-Control4 schedule activities (`SET_PRESET`, e.g. home / away / night) and permanent hold are exposed together as Home Assistant `climate` preset modes:
+Control4 schedule activities (`SET_PRESET`, e.g. Home / Away / Night) and permanent hold are exposed together as Home Assistant `climate` preset modes:
 
-- Schedule presets: `night`, `evening`, `day`, `home`, `away`, `off` (plus any live `PRESET` value)
+- Configure the available schedule names under **Settings → Devices & services → Control4 → Configure** (`Climate schedule presets`, comma-separated). Default: `Night, Evening, Day, Home, Away, Off`
+- Names must match Control4 exactly (spelling and casing)
 - Choosing a schedule preset clears hold, then applies that activity
-- Choosing `hold` enables permanent hold on the current setpoints
+- Choosing `Hold` enables permanent hold on the current setpoints
 - Legacy hold values `Permanent` / `Off` still work (`Permanent` → hold, `Off` → clear hold only)
 
 ### Alarm control panel
