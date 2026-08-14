@@ -2,7 +2,7 @@
 
 Fork of [lawtancool/hass-control4](https://github.com/lawtancool/hass-control4) with garage door cover support.
 
-This custom integration for Home Assistant allows control of Control4 lights, locks (only locks that are relay-based in Control4), alarm control panels, door/window/motion sensors (as binary sensors), thermostats, pool/spa (climate + optional aux switches), fans, relay devices (as switches), blinds/shades (as covers, stateless open/close/stop), garage doors (`relaycontact_garagedoor_c4` as garage covers with open/close and closed-state from `RelayState`), and Composer **custom variables** (sensors) and **macros** (buttons).
+This custom integration for Home Assistant allows control of Control4 lights, locks (only locks that are relay-based in Control4), alarm control panels, door/window/motion sensors (as binary sensors), thermostats, pool/spa (climate + optional aux switches), fans, relay devices (as switches), blinds/shades (as covers, stateless open/close/stop), garage doors (`relaycontact_garagedoor_c4` as garage covers with open/close and closed-state from `RelayState`), and Composer **custom variables** and **macros** (buttons).
 
 Garage doors that use the Control4 `relaycontact_garagedoor_c4` proxy are exposed as `cover` entities (`device_class: garage`). The same items continue to appear as `binary_sensor` garage-door entities; both are intentional.
 
@@ -83,10 +83,15 @@ Auxiliary circuits are optional `switch` entities. Circuit **numbers** (1–5) m
 
 All Composer **custom variables** (Variables agent) and **macros** (Macros agent) are discovered automatically on setup and reload.
 
-- **Variables** → one `sensor` per variable (WebSocket push, read-only)
+- **Variables** → read-only entities by Composer type (WebSocket push):
+  - **Number** / **Float** → `number`
+  - **Boolean** → `switch`
+  - **String** → `text`
+  - **Device** → `select`
+  - other types → `sensor`
 - **Macros** → one `button` per macro (single press to run)
 
-Entities are **disabled by default** so programming objects do not clutter automations or dashboards until you enable the ones you want under **Settings → Devices & services → Entities** (filter by the **Control4 Variables** or **Control4 Macros** device).
+Entities are **disabled by default** so programming objects do not clutter automations or dashboards until you enable the ones you want under **Settings → Devices & services → Entities** (filter by the **Variables** or **Macros** device).
 
 After adding or renaming variables/macros in Composer, call **`control4.reload_programming`** (or reload the Control4 integration) to pick up the new list.
 
@@ -100,8 +105,8 @@ After adding or renaming variables/macros in Composer, call **`control4.reload_p
 
 Safe defaults for verifying the integration:
 
-- Variable: enable **`DebugInt1`** under **Control4 Variables**
-- Macro: enable **`Test`** under **Control4 Macros**, or:
+- Variable: enable **`DebugInt1`** under **Variables**
+- Macro: enable **`Test`** under **Macros**, or:
 
 ```yaml
 service: control4.execute_macro
