@@ -2,9 +2,11 @@
 
 Fork of [lawtancool/hass-control4](https://github.com/lawtancool/hass-control4) with garage door cover support.
 
-This custom integration for Home Assistant allows control of Control4 lights, locks (only locks that are relay-based in Control4), alarm control panels, door/window/motion sensors (as binary sensors), thermostats, pool/spa (climate + optional aux switches), fans, relay devices (as switches), blinds/shades (as covers, stateless open/close/stop), and garage doors (`relaycontact_garagedoor_c4` as garage covers with open/close and closed-state from `RelayState`).
+This custom integration for Home Assistant allows control of Control4 lights, locks (only locks that are relay-based in Control4), alarm control panels, door/window/motion sensors (as binary sensors), thermostats, pool/spa (climate + optional aux switches), fans, relay devices (as switches), blinds/shades (as covers, stateless open/close/stop), garage doors (`relaycontact_garagedoor_c4` as garage covers with open/close and closed-state from `RelayState`), and Composer **custom variables** (sensors) and **macros** (buttons).
 
 Garage doors that use the Control4 `relaycontact_garagedoor_c4` proxy are exposed as `cover` entities (`device_class: garage`). The same items continue to appear as `binary_sensor` garage-door entities; both are intentional.
+
+See [BRANCHES.md](BRANCHES.md) for the `house` aggregate branch vs isolated `pr/*` upstream branches.
 
 ## Installation
 
@@ -76,6 +78,36 @@ Auxiliary circuits are optional `switch` entities. Circuit **numbers** (1–5) m
 - Switch missing after save → that aux slot name was left blank, or reload still in progress; re-check **Configure**.
 - Switch toggles but nothing happens → wrong aux ID for that circuit; rename/move the label to the correct slot.
 - Climate works, lights don’t → expected until you name the matching aux slots.
+
+### Custom variables and macros
+
+All Composer **custom variables** (Variables agent) and **macros** (Macros agent) are discovered automatically on setup and reload.
+
+- **Variables** → one `sensor` per variable (WebSocket push, read-only)
+- **Macros** → one `button` per macro (single press to run)
+
+Entities are **disabled by default** so programming objects do not clutter automations or dashboards until you enable the ones you want under **Settings → Devices & services → Entities** (filter by the **Control4 Variables** or **Control4 Macros** device).
+
+After adding or renaming variables/macros in Composer, call **`control4.reload_programming`** (or reload the Control4 integration) to pick up the new list.
+
+**Services**
+
+- `control4.execute_macro` — run a macro by name (`macro_name`)
+- `control4.read_custom_variable` — read a variable by name (`variable_name`); returns `{ "value": ... }`
+- `control4.reload_programming` — re-discover variables and macros from the director
+
+**Testing**
+
+Safe defaults for verifying the integration:
+
+- Variable: enable **`DebugInt1`** under **Control4 Variables**
+- Macro: enable **`Test`** under **Control4 Macros**, or:
+
+```yaml
+service: control4.execute_macro
+data:
+  macro_name: Test
+```
 
 ## Disclaimer
 
