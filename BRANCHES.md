@@ -20,13 +20,13 @@ Each `pr/<feature>` branch is based on `upstream/master` (lawtancool/hass-contro
 
 | Branch | Feature | Upstream PR |
 |--------|---------|-------------|
-| `pr/garage-covers` | Garage door covers | lawtancool#77 |
-| `pr/domosapiens-temp` | Live current temperature | lawtancool#79 |
-| `pr/alarm_control_panel` | Alarm panel | (open to lawtancool) |
-| `pr/pool-spa` | Pool/spa climate + aux switches | lawtancool#78 |
-| `pr/climate-schedule-presets` | Climate schedule presets + Hold | lawtancool#80 |
-| `pr/variables-macros` | Composer custom variables + macros | (open to lawtancool) |
-| `pr/typed-variables` | Typed variable platforms (stacked on `pr/variables-macros`) | (after base PR) |
+| `pr/garage-covers` | Garage door covers | [lawtancool#77](https://github.com/lawtancool/hass-control4/pull/77) |
+| `pr/domosapiens-temp` | Live current temperature | [lawtancool#79](https://github.com/lawtancool/hass-control4/pull/79) |
+| `pr/alarm_control_panel` | Alarm panel | [lawtancool#81](https://github.com/lawtancool/hass-control4/pull/81) |
+| `pr/pool-spa` | Pool/spa climate + aux switches | [lawtancool#78](https://github.com/lawtancool/hass-control4/pull/78) |
+| `pr/climate-schedule-presets` | Climate schedule presets + Hold | [lawtancool#80](https://github.com/lawtancool/hass-control4/pull/80) |
+| `pr/variables-macros` | Composer custom variables + macros | [lawtancool#82](https://github.com/lawtancool/hass-control4/pull/82) |
+| `pr/typed-variables` | Typed variable platforms (stacked on `pr/variables-macros`) | [lawtancool#83](https://github.com/lawtancool/hass-control4/pull/83) |
 
 Suggested upstream merge order: garage → Domosapiens temp → alarm → pool/spa → climate presets → variables/macros → typed variables. Rebase whatever is left after each merge; you cannot control lawtancool’s order.
 
