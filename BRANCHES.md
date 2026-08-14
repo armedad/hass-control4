@@ -2,42 +2,35 @@
 
 This fork uses two kinds of branches:
 
-## `house` — Bellevue aggregate
+## `house` — dogfood aggregate
 
-Deploy this branch to Home Assistant. It merges every feature branch below that we run at home, plus house-only fixes that are not intended for upstream.
+Deploy this branch to Home Assistant. It is a merge of every `pr/*` slice we run at home, plus house-only files that are not intended for upstream (`BRANCHES.md`, fork HACS README, version bump, `@armedad` codeowner).
 
 ```bash
 git checkout house
 ```
 
-Current aggregate includes (among others): garage covers, alarm panel, pool/spa, climate schedule presets, Domosapiens temperature fix, custom variables/macros.
+Do **not** develop new features on `house`. Fix the matching `pr/*` branch, then merge that branch into `house`.
+
+Current aggregate includes: garage covers, alarm panel, pool/spa, climate schedule presets, Domosapiens temperature, custom variables/macros, typed custom-variable platforms.
 
 ## `pr/*` — upstream-ready slices
 
-Each `pr/<feature>` branch is rebased or branched from `upstream/master` (lawtancool/hass-control4) with **one feature per branch** for clean pull requests.
+Each `pr/<feature>` branch is based on `upstream/master` (lawtancool/hass-control4) with **one feature per branch**. Keep fork-only files off these branches.
 
-| Branch | Feature |
-|--------|---------|
-| `pr/garage-covers` | Garage door covers |
-| `pr/alarm_control_panel` | Alarm panel |
-| `pr/pool-spa` | Pool/spa climate + aux switches |
-| `pr/climate-schedule-presets` | Climate schedule presets + Hold |
-| `pr/variables-macros` | Composer custom variables + macros |
+| Branch | Feature | Upstream PR |
+|--------|---------|-------------|
+| `pr/garage-covers` | Garage door covers | lawtancool#77 |
+| `pr/domosapiens-temp` | Live current temperature | lawtancool#79 |
+| `pr/alarm_control_panel` | Alarm panel | (open to lawtancool) |
+| `pr/pool-spa` | Pool/spa climate + aux switches | lawtancool#78 |
+| `pr/climate-schedule-presets` | Climate schedule presets + Hold | lawtancool#80 |
+| `pr/variables-macros` | Composer custom variables + macros | (open to lawtancool) |
+| `pr/typed-variables` | Typed variable platforms (stacked on `pr/variables-macros`) | (after base PR) |
 
-Workflow when a feature is ready for upstream:
+Suggested upstream merge order: garage → Domosapiens temp → alarm → pool/spa → climate presets → variables/macros → typed variables. Rebase whatever is left after each merge; you cannot control lawtancool’s order.
 
-1. Finish and test on `pr/<feature>`
-2. Open PR to `lawtancool/hass-control4` from that branch
-3. Keep `house` updated: `git checkout house && git merge pr/<feature>`
-
-## `master` — fork default
-
-Contains fork-specific work (e.g. garage covers) that may predate the `pr/*` split. Prefer new work on `pr/*` + merge to `house`.
-
-## Remotes
-
-- `origin` — `armedad/hass-control4` (this fork)
-- `upstream` — `lawtancool/hass-control4`
+### New feature
 
 ```bash
 git fetch upstream
@@ -47,3 +40,32 @@ git push -u origin pr/my-feature
 git checkout house && git merge pr/my-feature
 git push origin house
 ```
+
+### Review fix or bug found while dogfooding
+
+1. Commit on the `pr/<feature>` that owns the code (not on `house`).
+2. `git checkout house && git merge pr/<feature>`
+3. Push both branches. Redeploy `house` to the Pi when ready.
+
+### After lawtancool merges a PR
+
+```bash
+git fetch upstream
+git checkout pr/other-feature
+git rebase upstream/master
+git push --force-with-lease origin pr/other-feature
+git checkout house
+git merge pr/other-feature
+git push origin house
+```
+
+Repeat rebase for each remaining `pr/*` branch.
+
+## `master` — leftover default
+
+Older garage-only line. Prefer `house` for installs and `pr/*` for new work. The GitHub default branch for this fork should be `house`.
+
+## Remotes
+
+- `origin` — `armedad/hass-control4` (this fork)
+- `upstream` — `lawtancool/hass-control4`
